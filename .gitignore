@@ -1,0 +1,62 @@
+# === OS cruft ===
+.DS_Store
+Thumbs.db
+
+# === Env & secrets ===
+.env
+.env.local
+*.env
+
+# === Node / Vite (frontend) ===
+candidly_frontend/node_modules/
+candidly_frontend/.pnpm-store/
+candidly_frontend/dist/
+candidly_frontend/.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# === Java / Maven (backend) ===
+candidly_backend/JavaBackend/target/
+candidly_backend/JavaBackend/.mvn/
+candidly_backend/JavaBackend/mvnw
+candidly_backend/JavaBackend/mvnw.cmd
+# If you commit the wrapper scripts intentionally, remove the two lines above.
+
+# === Python (backend) ===
+candidly_backend/pythonBackend/.venv/
+candidly_backend/pythonBackend/__pycache__/
+candidly_backend/pythonBackend/.pytest_cache/
+candidly_backend/pythonBackend/*.pyc
+candidly_backend/pythonBackend/.mypy_cache/
+
+# === IDE/Editor ===
+.vscode/
+.idea/
+*.iml
+
+# === Docker / runtime artifacts ===
+# Compose-managed named volumes are not in the repo, but ignore any local bind mounts just in case
+pg_data/
+mongo_data/
+minio_data/
+qdrant_data/
+grafana_data/
+*.pid
+
+# === Logs & dumps ===
+logs/
+*.log
+*.tmp
+*.swp
+*.swo
+
+# === Coverage & reports ===
+coverage/
+coverage.xml
+*.lcov
+
+# === Misc build caches ===
+.cache/
+.out/

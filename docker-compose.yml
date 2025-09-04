@@ -1,0 +1,199 @@
+name: candidly-ai
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: candidly-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [candidly_net]
+
+  mongo:
+    image: mongo:7
+    container_name: candidly-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+    networks: [candidly_net]
+
+  redis:
+    image: redis:7-alpine
+    container_name: candidly-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [candidly_net]
+
+  minio:
+    image: minio/minio:latest
+    container_name: candidly-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Console UI
+    volumes:
+      - minio_data:/data
+    # optional healthcheck; comment out if your image lacks curl
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks: [candidly_net]
+
+  qdrant:
+    image: qdrant/qdrant:v1.15.4
+    container_name: candidly-qdrant
+    ports:
+      - "6333:6333"   # HTTP
+      - "6334:6334"   # gRPC
+    volumes:
+      - qdrant_data:/qdrant/storage
+    # If this keeps showing unhealthy, remove the healthcheck entirely.
+    healthcheck:
+      test: ["CMD-SHELL", "(wget -qO- http://127.0.0.1:6333/healthz >/dev/null 2>&1) || (nc -z 127.0.0.1 6333) || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks: [candidly_net]
+
+  # Optional: self-hosted Judge0 (community edition). Disabled by default.
+  # judge0:
+  #   image: judge0/judge0:1.13.0
+  #   environment:
+  #     - POSTGRES_HOST=postgres
+  #     - POSTGRES_PORT=5432
+  #     - POSTGRES_DB=${POSTGRES_DB}
+  #     - POSTGRES_USER=${POSTGRES_USER}
+  #     - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+  #   depends_on:
+  #     - postgres
+  #   ports:
+  #     - "2358:2358"
+  #   networks: [candidly_net]
+
+  java-api:
+    build:
+      context: ./candidly_backend/JavaBackend
+      dockerfile: Dockerfile
+    container_name: candidly-java-api
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      MONGO_URI: mongodb://mongo:27017/${MONGO_DB}
+      PYTHON_API_BASE: http://python-api:8000
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_BUCKET: ${S3_BUCKET}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    networks: [candidly_net]
+
+  python-api:
+    build:
+      context: ./candidly_backend/pythonBackend
+      dockerfile: Dockerfile
+    container_name: candidly-python-api
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      QDRANT_URL: http://qdrant:6333
+      MONGO_URI: mongodb://mongo:27017/${MONGO_DB}
+      JUDGE0_URL: ${JUDGE0_URL}
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_BUCKET: ${S3_BUCKET}
+      PYTHONPATH: /app
+      CORS_ORIGINS: ${CORS_ORIGINS}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    ports:
+      - "8001:8000"
+    networks: [candidly_net]
+
+  frontend:
+    build:
+      context: ./candidly_frontend
+    container_name: candidly-frontend
+    environment:
+      VITE_API_BASE: http://localhost:8080
+    ports:
+      - "5173:5173"
+    depends_on:
+      - java-api
+    networks: [candidly_net]
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: candidly-prometheus
+    volumes:
+      - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks: [candidly_net]
+
+  grafana:
+    image: grafana/grafana-oss:latest
+    container_name: candidly-grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    depends_on:
+      - prometheus
+    networks: [candidly_net]
+
+networks:
+  candidly_net:
+    driver: bridge
+
+volumes:
+  pg_data:
+  mongo_data:
+  minio_data:
+  qdrant_data:
+  grafana_data:

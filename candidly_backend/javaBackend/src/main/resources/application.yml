@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: candidly-java-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/candidly}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+  data:
+    mongodb:
+      uri: ${MONGO_URI:mongodb://localhost:27017/candidly}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
