@@ -2,6 +2,8 @@ package ai.candidly.domain;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import org.hibernate.annotations.JdbcTypeCode; // <-- Import this
+import org.hibernate.type.SqlTypes; // <-- And this
 
 import java.time.Instant;
 import java.util.Map;
@@ -22,10 +24,11 @@ public class ResumeAnalysis {
 
     private Double matchScore;
 
+    // Map will be serialized as JSON to jsonb column
+    @JdbcTypeCode(SqlTypes.JSON) // <-- This is the fix
     @Column(columnDefinition = "jsonb")
-    private String detailsJson; // store full analysis payload as JSON string
+    private Map<String, Object> detailsJson;
 
     private Instant createdAt = Instant.now();
 
-    // getters/setters omitted for brevity
 }

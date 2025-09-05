@@ -148,7 +148,7 @@ services:
       qdrant:
         condition: service_started
     ports:
-      - "8001:8000"
+      - "8000:8000"
     networks: [candidly_net]
 
   frontend:

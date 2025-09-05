@@ -2,14 +2,13 @@ package ai.candidly.service;
 
 import ai.candidly.domain.ResumeAnalysis;
 import ai.candidly.domain.ResumeAnalysisRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
+
 import java.util.Map;
 
 @Service
 public class ResumeAnalysisService {
     private final ResumeAnalysisRepository repo;
-    private final ObjectMapper mapper = new ObjectMapper();
 
     public ResumeAnalysisService(ResumeAnalysisRepository repo) { this.repo = repo; }
 
@@ -19,12 +18,8 @@ public class ResumeAnalysisService {
         entity.setS3Key(key);
         entity.setJobDescription(jd);
         Object score = analysis.get("match_score");
-        if (score instanceof Number n) entity.setMatchScore(n.doubleValue());
-        try {
-            entity.setDetailsJson(mapper.writeValueAsString(analysis));
-        } catch (Exception e) {
-            entity.setDetailsJson("{}");
-        }
+        if (score instanceof Number n) entity.setMatchScore(((Number) score).doubleValue());
+        entity.setDetailsJson(analysis); // pass Map directly
         return repo.save(entity);
     }
 }
